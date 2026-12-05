@@ -15,7 +15,8 @@ internal data class UpdateUiState(
     val checking: Boolean = false,
     val manualResult: UpdateCheckResult? = null,
     val pending: UpdateOffer? = null,
-    val dialog: UpdateOffer? = null
+    val dialog: UpdateOffer? = null,
+    val preferenceWriteFailed: Boolean = false
 )
 
 internal data class UpdateOffer(val release: AvailableUpdate, val settingsEntryId: String?)
@@ -28,8 +29,15 @@ internal class UpdateViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(UpdateUiState())
     val state = _state.asStateFlow()
+    val automaticUpdateChecks = preferences.automaticUpdateChecks
     private val shownVersions = mutableSetOf<String>()
     private var manualEntryId: String? = null
+
+    fun setAutomaticUpdateChecks(enabled: Boolean) = viewModelScope.launch {
+        _state.update { it.copy(preferenceWriteFailed = false) }
+        try { preferences.setAutomaticUpdateChecks(enabled) }
+        catch (_: IOException) { _state.update { it.copy(preferenceWriteFailed = true) } }
+    }
 
     fun checkAutomatically() = check(entryId = null)
     fun checkManually(entryId: String) = check(entryId)
@@ -46,8 +54,9 @@ internal class UpdateViewModel(
                 }
                 // Record the attempt before I/O so failures and process recreation still obey the interval.
                 val now = clock()
-                val interval = if (manualEntryId == null) CHECK_INTERVAL else 0L
-                if (!preferences.recordUpdateCheck(now, interval)) {
+                val automatic = manualEntryId == null
+                val interval = if (automatic) CHECK_INTERVAL else 0L
+                if (!preferences.recordUpdateCheck(now, interval, automatic = automatic)) {
                     if (manualEntryId == null) return@launch
                     preferences.recordUpdateCheck(now)
                 }

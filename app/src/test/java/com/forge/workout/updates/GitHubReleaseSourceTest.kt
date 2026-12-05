@@ -153,6 +153,58 @@ class GitHubReleaseSourceTest {
         assertTrue(connection.connectTimeout > 0 && connection.readTimeout > 0)
     }
 
+    @Test fun exactTagAndArtifactMustStillMatch() {
+        val offer = signedOffer()
+        assertEquals(ReleaseAvailability.AVAILABLE, availability(offer, signedRelease()))
+        assertEquals(ReleaseAvailability.WITHDRAWN, availability(offer, signedRelease().put("draft", true)))
+        assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, signedRelease().put("tag_name", "v1.5.0")))
+        val changedDigest = signedRelease().apply {
+            getJSONArray("assets").getJSONObject(0).put("digest", "sha256:" + "b".repeat(64))
+        }
+        assertEquals(ReleaseAvailability.ARTIFACT_CHANGED, availability(offer, changedDigest))
+        val changedSize = signedRelease().apply { getJSONArray("assets").getJSONObject(0).put("size", 124) }
+        assertEquals(ReleaseAvailability.ARTIFACT_CHANGED, availability(offer, changedSize))
+        assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, release()))
+        assertEquals(ReleaseAvailability.ARTIFACT_CHANGED, availability(offer, release().put("assets", JSONArray())))
+        assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, release().put("assets", JSONArray().put(JSONObject()))))
+    }
+
+    @Test fun missingTagRequiresCorroborationFromHealthyPublicReleaseEndpoint() {
+        val offer = signedOffer()
+        assertEquals(ReleaseAvailability.WITHDRAWN, availability(offer, signedRelease(), 404, release("v1.3.2")))
+        assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, signedRelease(), 404))
+        assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, signedRelease(), 404, signedRelease()))
+        for (status in listOf(403, 429, 500, 503)) {
+            assertEquals(ReleaseAvailability.UNAVAILABLE, availability(offer, signedRelease(), status))
+        }
+    }
+
+    @Test fun temporaryConnectionFailureDoesNotConfirmWithdrawal() = runBlocking {
+        val offer = signedOffer()
+        assertEquals(ReleaseAvailability.UNAVAILABLE,
+            GitHubReleaseSource { throw SocketTimeoutException() }.availability(offer))
+    }
+
+    private fun signedRelease() = release().apply {
+        getJSONArray("assets").getJSONObject(0).put("digest", "sha256:" + "a".repeat(64))
+    }
+
+    private fun signedOffer() = (check(signedRelease()) as UpdateCheckResult.Available).release
+
+    private fun availability(offer: AvailableUpdate, tagged: JSONObject, status: Int = 200,
+                             latest: JSONObject? = null) = runBlocking {
+        GitHubReleaseSource { url ->
+            assertEquals("api.github.com", url.host)
+            assertEquals("https", url.protocol)
+            val path = "/repos/ritikverma098/Forge-Fitness-Tracker/releases"
+            when (url.path) {
+                "$path/tags/" + offer.tag -> TestConnection(url, tagged.toString(), status)
+                "$path/latest" -> TestConnection(url, latest.toString(), if (latest == null) 503 else 200)
+                else -> error("Unexpected release endpoint")
+            }
+        }.availability(offer)
+    }
+
     private fun check(json: JSONObject, installed: String = "1.3.2", status: Int = 200) =
         checkBody(json.toString(), installed, status)
 

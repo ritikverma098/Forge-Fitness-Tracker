@@ -98,7 +98,8 @@ internal fun UpdateTransferContent(
     if (state.phase == UpdatePhase.IDLE || (state.phase == UpdatePhase.PREPARING && state.version == null)) return
     val downloading = state.phase in setOf(UpdatePhase.PREPARING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING)
     val waiting = state.phase in setOf(UpdatePhase.HANDED_TO_INSTALLER, UpdatePhase.APPROVAL_READY)
-    val retrying = state.phase in setOf(UpdatePhase.CANCELLED, UpdatePhase.FAILED)
+    val retrying = state.phase in setOf(UpdatePhase.CANCELLED, UpdatePhase.FAILED) &&
+        state.failure?.rejectsArtifact != true
     val status = when (state.phase) {
         UpdatePhase.PREPARING -> R.string.update_transfer_preparing
         UpdatePhase.DOWNLOADING -> R.string.update_transfer_downloading
@@ -157,7 +158,7 @@ internal fun UpdateTransferContent(
             Button(onClick = onRetryDownload, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.update_transfer_retry_download))
             }
-        } else if (state.phase == UpdatePhase.FAILED) {
+        } else if (state.phase == UpdatePhase.FAILED && state.failure != UpdateFailure.PLATFORM_BLOCKED) {
             Text(stringResource(R.string.update_transfer_check_again))
         }
         if (state.verified || (state.phase == UpdatePhase.FAILED && state.version == null)) {
@@ -252,5 +253,10 @@ private fun failureMessage(failure: UpdateFailure?) = when (failure) {
     UpdateFailure.SIGNATURE_MISMATCH -> R.string.update_transfer_signature_error
     UpdateFailure.STORAGE -> R.string.update_transfer_storage_error
     UpdateFailure.RECOVERY -> R.string.update_transfer_recovery_error
+    UpdateFailure.RELEASE_UNAVAILABLE -> R.string.update_transfer_release_unavailable
+    UpdateFailure.RELEASE_WITHDRAWN -> R.string.update_transfer_release_withdrawn
+    UpdateFailure.ARTIFACT_CHANGED -> R.string.update_transfer_artifact_changed
+    UpdateFailure.EXPIRED -> R.string.update_transfer_expired
+    UpdateFailure.PLATFORM_BLOCKED -> R.string.update_transfer_platform_blocked
     else -> R.string.update_transfer_install_error
 }

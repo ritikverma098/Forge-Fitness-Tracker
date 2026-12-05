@@ -4,7 +4,13 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 
-internal enum class UpdateFailure { NETWORK, MISSING_CHECKSUM, INVALID_RELEASE, INTEGRITY, INVALID_APK, SIGNATURE_MISMATCH, STORAGE, INSTALLATION, RECOVERY }
+internal enum class UpdateFailure {
+    NETWORK, MISSING_CHECKSUM, INVALID_RELEASE, INTEGRITY, INVALID_APK, SIGNATURE_MISMATCH, STORAGE, INSTALLATION, RECOVERY,
+    RELEASE_UNAVAILABLE, RELEASE_WITHDRAWN, ARTIFACT_CHANGED, EXPIRED, PLATFORM_BLOCKED;
+
+    val rejectsArtifact: Boolean
+        get() = this == RELEASE_WITHDRAWN || this == ARTIFACT_CHANGED || this == EXPIRED || this == PLATFORM_BLOCKED
+}
 internal class UpdateException(val issue: UpdateFailure, cause: Throwable? = null) : IOException(issue.name, cause)
 internal data class DownloadedApk(val bytes: Long, val sha256: String)
 internal fun interface ApkDownloader {

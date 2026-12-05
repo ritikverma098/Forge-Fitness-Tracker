@@ -1,0 +1,50 @@
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+def registerInventory = { project, projectInputs ->
+    project.tasks.register("forgeDependencyInventory") {
+        group = "verification"
+        description = "List resolved Forge components and artifact SHA-256 hashes by build scope."
+        notCompatibleWithConfigurationCache("Resolves Gradle configurations at execution time.")
+        doLast {
+            def inputs = projectInputs()
+            println("KIND\tSCOPE\tCOORDINATE\tVARIANT\tARTIFACT\tSHA256")
+            inputs.each { scope, configuration ->
+                println(["CONFIGURATION", scope, "", "", "", ""].join("\t"))
+                configuration.incoming.resolutionResult.allComponents
+                    .findAll { it.id instanceof ModuleComponentIdentifier }
+                    .collect { it.id.displayName }.sort().each { coordinate ->
+                        println(["COMPONENT", scope, coordinate, "", "", ""].join("\t"))
+                    }
+                configuration.incoming.artifactView {
+                    componentFilter { it instanceof ModuleComponentIdentifier }
+                }.artifacts.artifacts.sort { it.id.displayName }.each { artifact ->
+                    def hash = MessageDigest.getInstance("SHA-256")
+                    artifact.file.withInputStream { stream ->
+                        byte[] buffer = new byte[32768]
+                        int count
+                        while ((count = stream.read(buffer)) != -1) hash.update(buffer, 0, count)
+                    }
+                    println(["ARTIFACT", scope, artifact.id.componentIdentifier.displayName,
+                        artifact.variant.displayName, artifact.file.name, HexFormat.of().formatHex(hash.digest())].join("\t"))
+                }
+            }
+        }
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    registerInventory(root) { ["buildscript:classpath": root.buildscript.configurations.getByName("classpath")] }
+    def app = root.project(":app")
+    registerInventory(app) {
+        def scopes = [
+            "debugCompileClasspath", "debugRuntimeClasspath", "releaseCompileClasspath", "releaseRuntimeClasspath",
+            "debugUnitTestCompileClasspath", "debugUnitTestRuntimeClasspath",
+            "debugAndroidTestCompileClasspath", "debugAndroidTestRuntimeClasspath",
+            "kspDebugKotlinProcessorClasspath", "kspReleaseKotlinProcessorClasspath",
+            "kspDebugUnitTestKotlinProcessorClasspath", "kspDebugAndroidTestKotlinProcessorClasspath",
+        ]
+        scopes.collectEntries { name -> [(name): app.configurations.getByName(name)] }
+    }
+}

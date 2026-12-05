@@ -28,6 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,6 +64,7 @@ internal fun BackupRestoreContent(
     val readLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onReadBackup)
     }
+    var exportWarning by rememberSaveable { mutableStateOf(false) }
     val filename = stringResource(R.string.backup_file_name, LocalDate.now().toString())
     Text(
         stringResource(R.string.backup_description),
@@ -67,8 +72,8 @@ internal fun BackupRestoreContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Button(
-        onClick = { writeLauncher.launch(filename) },
-        enabled = !backupState.busy,
+        onClick = { exportWarning = true },
+        enabled = !backupState.busy && backupState.pending == null,
         modifier = Modifier.fillMaxWidth().testTag("backup_create"),
         contentPadding = PaddingValues(16.dp),
     ) {
@@ -83,6 +88,31 @@ internal fun BackupRestoreContent(
     ) {
         Icon(Icons.Outlined.FileUpload, null, Modifier.padding(end = 8.dp).size(20.dp))
         Text(stringResource(R.string.backup_restore))
+    }
+    if (exportWarning && !backupState.busy && backupState.pending == null) {
+        AlertDialog(
+            onDismissRequest = { exportWarning = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(stringResource(R.string.backup_export_privacy_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.backup_export_privacy_body),
+                    modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    exportWarning = false
+                    writeLauncher.launch(filename)
+                }, modifier = Modifier.testTag("backup_choose_export_location")) {
+                    Text(stringResource(R.string.backup_choose_export_location))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportWarning = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
     if (backupState.busy && backupState.pending == null) {
         BackupProgress(stringResource(R.string.backup_operation_busy))

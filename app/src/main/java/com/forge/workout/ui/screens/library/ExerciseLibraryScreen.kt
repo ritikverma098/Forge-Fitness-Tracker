@@ -126,7 +126,7 @@ fun ExerciseLibraryScreen(
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.library_search),
                 clearDescription = stringResource(R.string.library_clear_search),
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 20.dp).testTag("library_exercise_search"),
             )
             LazyRow(
                 modifier = Modifier.testTag("library_muscle_filters"),

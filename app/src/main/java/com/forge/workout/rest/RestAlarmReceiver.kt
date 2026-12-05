@@ -6,7 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.os.Build
-import android.util.Log
+import com.forge.workout.utils.DiagnosticEvent
+import com.forge.workout.utils.ForgeDiagnostics
 import com.forge.workout.ForgeApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +50,9 @@ class RestAlarmReceiver : BroadcastReceiver() {
             } catch (failure: Exception) {
                 if (isAlarm && (failure !is CancellationException || failure is TimeoutCancellationException)) {
                     try { AndroidRestAlerts(context).scheduleRetry(workoutId, deadline, attempt) }
-                    catch (schedulingFailure: Exception) { Log.w("ForgeRestAlarm", "Rest alarm retry could not be scheduled", schedulingFailure) }
+                    catch (schedulingFailure: Exception) { ForgeDiagnostics.record(DiagnosticEvent.REST_ALARM_RETRY, schedulingFailure) }
                 }
-                Log.w("ForgeRestAlarm", "Rest alarm delivery could not complete", failure)
+                ForgeDiagnostics.record(DiagnosticEvent.REST_ALARM_DELIVERY, failure)
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) wakeLock.release()

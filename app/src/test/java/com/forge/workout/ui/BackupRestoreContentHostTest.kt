@@ -1,6 +1,13 @@
 package com.forge.workout.ui
 
 import android.app.Application
+import android.content.Intent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +67,32 @@ class BackupRestoreContentHostTest {
         compose.onNodeWithText(text(R.string.backup_restore_cancel)).assertIsEnabled().performClick()
         assertEquals(1, cancelled)
         assertEquals(0, confirmed)
+    }
+
+    @Test fun exportDisclosesPlaintextAndCloudStorageBeforeOpeningThePicker() {
+        val launched = mutableListOf<Intent>()
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                                             input: I, options: ActivityOptionsCompat?) {
+                    launched += contract.createIntent(RuntimeEnvironment.getApplication(), input)
+                }
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                MaterialTheme { Column { BackupRestoreContent(BackupUiState(), {}, {}, {}, {}) } }
+            }
+        }
+        compose.onNodeWithTag("backup_create").performClick()
+        compose.onNodeWithText(text(R.string.backup_export_privacy_body)).assertIsDisplayed()
+        assertEquals(0, launched.size)
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        assertEquals(0, launched.size)
+        compose.onNodeWithTag("backup_create").performClick()
+        compose.onNodeWithTag("backup_choose_export_location").performClick()
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, launched.single().action)
+        assertEquals("application/json", launched.single().type)
     }
 
     private fun text(resource: Int): String = RuntimeEnvironment.getApplication().getString(resource)

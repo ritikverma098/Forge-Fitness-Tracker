@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "status": "pending-authorized-production-build",
+  "source": {
+    "commit": null,
+    "tag": null,
+    "cleanTreeVerified": null
+  },
+  "dependencies": {
+    "resolvedInventorySha256": null,
+    "appLockfileSha256": null,
+    "buildscriptLockfileSha256": null,
+    "verificationMetadataSha256": null,
+    "unverifiedInputs": []
+  },
+  "toolchain": {
+    "gradle": null,
+    "androidGradlePlugin": null,
+    "kotlinAndComposeCompiler": null,
+    "ksp": null,
+    "r8": null,
+    "jdkVendorVersionBuild": null,
+    "androidSdkPlatformRevision": null,
+    "androidSdkBuildToolsRevision": null,
+    "aapt2Version": null
+  },
+  "r8OutputsSha256": {
+    "mapping.txt": null,
+    "configuration.txt": null,
+    "seeds.txt": null,
+    "usage.txt": null
+  },
+  "application": {
+    "packageId": "com.forge.workout",
+    "versionName": null,
+    "versionCode": null,
+    "expectedCertificateSha256": "7845655dd1614ae614f9cf0b1386f1c215fe3a8b96b0c16415116460cb425019",
+    "verifiedCertificateSha256": null,
+    "apkFile": null,
+    "apkSha256": null,
+    "apkBytes": null
+  },
+  "verification": {
+    "hostTests": null,
+    "instrumentation": null,
+    "lint": null,
+    "catalogImporter": null,
+    "backupAndRoomCompatibility": null,
+    "normalDeviceInstallation": null,
+    "normalUpdaterFlow": null
+  },
+  "releaseApproval": {
+    "approved": false,
+    "decisionDate": null,
+    "evidenceReference": null
+  }
+}

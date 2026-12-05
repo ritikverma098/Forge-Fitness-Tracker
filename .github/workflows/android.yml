@@ -95,6 +95,6 @@ jobs:
             exit "$result"
           }
           trap stop_diagnostics EXIT
-          ./gradlew --no-daemon --console=plain --max-workers=2 --continue -Pforge.allowUnsignedRelease=true \
+          ./gradlew --no-daemon --console=plain --max-workers=2 --continue --dependency-verification strict -Pforge.allowUnsignedRelease=true \
             -I .github/ci/test-progress.init.gradle \
             :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease

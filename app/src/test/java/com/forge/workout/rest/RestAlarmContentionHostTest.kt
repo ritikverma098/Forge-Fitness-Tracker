@@ -16,6 +16,8 @@ import com.forge.workout.data.database.ForgeDatabase
 import com.forge.workout.model.Workout
 import com.forge.workout.repository.RoomWorkoutRepository
 import com.forge.workout.repository.WorkoutRepository
+import com.forge.workout.utils.DiagnosticEvent
+import com.forge.workout.utils.ForgeDiagnostics
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -96,7 +98,9 @@ class RestAlarmContentionHostTest {
             withTimeout(3_000) { writer.join() }
             finished.get(5, TimeUnit.SECONDS)
             val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
-            val timedOut = ShadowLog.getLogsForTag("ForgeRestAlarm").any { it.throwable is TimeoutCancellationException }
+            val timedOut = ShadowLog.getLogsForTag(ForgeDiagnostics.TAG).any {
+                it.msg.startsWith(DiagnosticEvent.REST_ALARM_DELIVERY.code) && it.throwable is TimeoutCancellationException
+            }
             assertTrue("The receiver should exhaust its actual eight-second budget", timedOut)
             assertTrue("The write must remain held through the receiver deadline", elapsedMillis >= 7_500)
             val storedAfterRelease = app.repository.workout(id)!!.restEndTime

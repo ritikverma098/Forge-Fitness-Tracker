@@ -171,6 +171,7 @@ class RestoreNavigationTest {
         restoreThroughSettings(original)
         assertSame(originalActivity, compose.activity)
         assertSnapshot(original)
+        assertTrue(runBlocking { repository.observeExercises().first().any { it.name == "Bench Press" && !it.archived } })
 
         openExerciseLibrary()
         compose.onNode(hasSetTextAction()).assert(emptyEditableText())
@@ -284,12 +285,15 @@ class RestoreNavigationTest {
     }
 
     private fun addExercise(name: String) {
-        compose.onNodeWithTag("workout_exercise_list")
-            .performScrollToNode(hasText(text(R.string.add_exercise), substring = false))
-        compose.onAllNodesWithText(text(R.string.add_exercise)).onFirst().performScrollTo().performClick()
+        // Restore feedback overlays the bottom controls across tabs until it is dismissed.
+        val restoreFeedback = text(R.string.backup_restored)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(restoreFeedback, substring = false).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("workout_exercise_list").performScrollToNode(hasTestTag("workout_add_exercise"))
+        compose.onNodeWithTag("workout_add_exercise").assertIsDisplayed().assertIsEnabled().performClick()
         waitForText(text(R.string.library_picker_subtitle))
-        compose.onNode(hasSetTextAction()).performTextReplacement(name)
-        waitForText(name)
+        compose.onNodeWithTag("library_exercise_search").performTextReplacement(name)
         compose.onNodeWithTag("library_exercise_results").performScrollToNode(hasText(name, substring = false))
         compose.onNode(hasText(name, substring = false) and
             hasAnyAncestor(hasTestTag("library_exercise_results"))).performClick()

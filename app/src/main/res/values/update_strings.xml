@@ -19,4 +19,7 @@
     <string name="update_no_valid_release">No valid release found.</string>
     <string name="update_view_repository">View GitHub Repository</string>
     <string name="update_view_release">View Latest Release</string>
+    <string name="update_automatic_check">Automatically check for updates</string>
+    <string name="update_automatic_check_explanation">Forge contacts GitHub to check for new versions. Manual checks and installation verification remain available.</string>
+    <string name="update_automatic_check_save_failed">Could not save your update preference. Try again.</string>
 </resources>

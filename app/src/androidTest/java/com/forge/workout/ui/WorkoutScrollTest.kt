@@ -2,6 +2,8 @@ package com.forge.workout.ui
 
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,12 +11,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextClearance
@@ -125,15 +125,22 @@ class WorkoutScrollTest {
         compose.onNodeWithTag(numericTag(lastSet.id, SetField.REPS)).performTextReplacement("12")
         compose.onNodeWithTag(numericTag(lastSet.id, SetField.REPS)).performImeAction()
         awaitRepository { savedSet(lastSet.id).let { it.weight == 87.5 && it.reps == 12 } }
-        compose.onNodeWithTag("set_done_${lastSet.id}").performClick()
+        val completionTag = "set_done_${lastSet.id}"
+        compose.onNodeWithTag(completionTag).performClick()
         awaitRepository { savedSet(lastSet.id).completed }
-        compose.onNodeWithTag("set_done_${lastSet.id}").assertIsOn()
+        // The database read can observe the write before Compose receives Room's invalidation.
+        val completedCheckbox = hasTestTag(completionTag) and SemanticsMatcher.expectValue(
+            SemanticsProperties.ToggleableState, ToggleableState.On,
+        )
+        compose.waitUntil(10_000) { compose.onAllNodes(completedCheckbox).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithTag(completionTag).assertIsOn()
         compose.onNodeWithTag("set_options_${lastSet.id}").performClick()
         compose.onNodeWithTag("set_type_${lastSet.id}_${SetType.WARM_UP.name}").performClick()
         awaitRepository { savedSet(lastSet.id).setType == SetType.WARM_UP }
 
-        // At the final exercise, the last composed Add Set belongs to this card.
-        compose.onAllNodesWithText(text(R.string.add_set)).onLast().performScrollTo().performClick()
+        val addSetTag = "workout_add_set_${lastEntry.entry.id}"
+        compose.onNodeWithTag("workout_exercise_list").performScrollToNode(hasTestTag(addSetTag))
+        compose.onNodeWithTag(addSetTag).assertIsDisplayed().performClick()
         awaitRepository { workout(workoutId).exercises.single { it.entry.id == lastEntry.entry.id }.sets.size == 7 }
         val duplicate = runBlocking {
             workout(workoutId).exercises.single { it.entry.id == lastEntry.entry.id }.sortedSets.last()

@@ -37,7 +37,14 @@ class PreferencesRepository(context: Context, name: String = "forge_preferences"
     private val unit = stringPreferencesKey("weight_unit")
     private val rest = intPreferencesKey("rest_seconds")
     private val confirmation = booleanPreferencesKey("confirm_deletion")
-    // Device-local update bookkeeping stays outside portable UserPreferences.
+    // Device-local update consent and bookkeeping stay outside portable UserPreferences.
+    private val automaticUpdates = booleanPreferencesKey("automatic_update_checks")
+    internal val automaticUpdateChecks: Flow<Boolean> = store.data.map { it[automaticUpdates] ?: true }
+        .catch { failure -> if (failure is IOException) emit(false) else throw failure }
+
+    internal suspend fun setAutomaticUpdateChecks(enabled: Boolean) {
+        store.edit { it[automaticUpdates] = enabled }
+    }
     private val updateCheckAt = longPreferencesKey("update_check_at")
     private val updateDismissed = stringPreferencesKey("update_dismissed")
     private val updateDismissedAt = longPreferencesKey("update_dismissed_at")
@@ -88,9 +95,10 @@ class PreferencesRepository(context: Context, name: String = "forge_preferences"
         return UpdatePreferences(values[updateCheckAt], values[updateDismissed], values[updateDismissedAt], values[updateSkipped])
     }
 
-    internal suspend fun recordUpdateCheck(now: Long, minimumInterval: Long = 0): Boolean {
+    internal suspend fun recordUpdateCheck(now: Long, minimumInterval: Long = 0, automatic: Boolean = false): Boolean {
         var reserved = false
         store.edit {
+            if (automatic && it[automaticUpdates] == false) return@edit
             val previous = it[updateCheckAt]
             if (previous == null || previous !in 0..now || now - previous >= minimumInterval) {
                 it[updateCheckAt] = now

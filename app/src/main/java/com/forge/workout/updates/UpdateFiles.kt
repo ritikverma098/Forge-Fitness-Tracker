@@ -13,7 +13,8 @@ internal data class PendingApk(
     val release: AvailableUpdate,
     val versionCode: Long,
     val createdAt: Long,
-    val sessionId: Int? = null
+    val sessionId: Int? = null,
+    val rejection: UpdateFailure? = null,
 )
 
 /** Fixed private paths only. Neither backups nor food catalogs are under this directory. */
@@ -50,7 +51,8 @@ internal class UpdateFiles(val directory: File) {
                 result.toByteArray()
             }
             val json = JSONObject(String(bytes, Charsets.UTF_8))
-            require(json.length() == 9 && json.getInt("format") == 1)
+            val format = json.getInt("format")
+            require((format == 1 && json.length() == 9) || (format == 2 && json.length() == 10))
             fun integer(key: String) = (json.get(key) as? Number)?.toString()?.toLongOrNull()
                 ?: error("Invalid journal integer")
             val release = AvailableUpdate(json.getString("version"), json.getString("tag"), "", "", LocalDate.ofEpochDay(0),
@@ -59,7 +61,9 @@ internal class UpdateFiles(val directory: File) {
             val code = integer("code").also { require(it > 0) }
             val time = integer("at").also { require(it >= 0) }
             val session = if (json.isNull("session")) null else integer("session").also { require(it in 1..Int.MAX_VALUE) }.toInt()
-            return PendingApk(release, code, time, session)
+            val rejection = if (format == 1) null else UpdateFailure.valueOf(json.getString("rejection"))
+                .also { require(it.rejectsArtifact) }
+            return PendingApk(release, code, time, session, rejection)
         } catch (failure: Exception) {
             if (failure is UpdateException) throw failure
             throw UpdateException(UpdateFailure.RECOVERY, failure)
@@ -73,6 +77,10 @@ internal class UpdateFiles(val directory: File) {
         val json = JSONObject().put("format", 1).put("version", pending.release.version).put("tag", pending.release.tag)
             .put("url", pending.release.apkUrl).put("bytes", pending.release.apkSize).put("sha256", pending.release.apkSha256)
             .put("code", pending.versionCode).put("at", pending.createdAt).put("session", pending.sessionId ?: JSONObject.NULL)
+        pending.rejection?.let {
+            require(it.rejectsArtifact)
+            json.put("format", 2).put("rejection", it.name)
+        }
         val output = try { journal.startWrite() } catch (failure: IOException) { throw UpdateException(UpdateFailure.STORAGE, failure) }
         try {
             output.write(json.toString().toByteArray(Charsets.UTF_8))
@@ -86,6 +94,12 @@ internal class UpdateFiles(val directory: File) {
     fun acceptPartial() {
         prepare()
         if (!partial.isFile || !partial.renameTo(apk)) throw UpdateException(UpdateFailure.STORAGE)
+    }
+
+    fun removeApks() {
+        prepare()
+        Files.deleteIfExists(apk.toPath())
+        Files.deleteIfExists(partial.toPath())
     }
 
     /** Never follows directory trees or symbolic links outside the dedicated root. */

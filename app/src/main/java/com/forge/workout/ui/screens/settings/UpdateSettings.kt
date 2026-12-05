@@ -1,10 +1,14 @@
 package com.forge.workout.ui.screens.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
@@ -12,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,10 +24,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -42,6 +49,7 @@ import com.forge.workout.viewmodel.UpdateViewModel
 internal fun UpdateSettings(updates: UpdateViewModel, enabled: Boolean, onCheck: () -> Unit,
     downloads: ApkUpdateCoordinator? = null, canInstall: Boolean = true, onDownload: (AvailableUpdate) -> Unit) {
     val state by updates.state.collectAsStateWithLifecycle()
+    val automatic by updates.automaticUpdateChecks.collectAsStateWithLifecycle(initialValue = null)
     val uriHandler = LocalUriHandler.current
     var linkFailed by remember { mutableStateOf(false) }
     fun open(url: String): Boolean {
@@ -56,6 +64,25 @@ internal fun UpdateSettings(updates: UpdateViewModel, enabled: Boolean, onCheck:
     }
     Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = automatic == true, enabled = enabled && automatic != null, role = Role.Switch,
+            onValueChange = { updates.setAutomaticUpdateChecks(it) },
+        ).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.update_automatic_check))
+            Text(stringResource(R.string.update_automatic_check_explanation),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = automatic == true, onCheckedChange = null, enabled = enabled && automatic != null)
+    }
+    if (state.preferenceWriteFailed) {
+        Text(stringResource(R.string.update_automatic_check_save_failed),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+    }
     OutlinedButton(onClick = onCheck, enabled = enabled && !state.checking, modifier = Modifier.fillMaxWidth()) {
         if (state.checking) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

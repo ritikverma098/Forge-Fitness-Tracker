@@ -38,6 +38,7 @@ internal class ApkUpdateCoordinator(
     private val inspector: ApkInspector,
     private val installer: UpdateInstaller,
     private val scope: CoroutineScope,
+    private val availability: ReleaseAvailabilityVerifier,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val mutex = Mutex()
@@ -70,6 +71,7 @@ internal class ApkUpdateCoordinator(
         _state.value = ApkUpdateState(UpdatePhase.PREPARING, release.version, total = release.apkSize, attempt = attempt)
         try {
             GitHubAssetPolicy.validate(release)
+            if (!authorize(release)) return@launchOperation
             files.prepare()
             files.cleanup()
             downloader.download(release, files.partial) { bytes, total ->
@@ -78,6 +80,7 @@ internal class ApkUpdateCoordinator(
             _state.value = _state.value.copy(phase = UpdatePhase.VERIFYING)
             val code = inspector.verify(files.partial, release)
             currentCoroutineContext().ensureActive()
+            if (!authorize(release, beforeRejection = { files.cleanup() })) return@launchOperation
             files.acceptPartial()
             val ready = PendingApk(release, code, clock())
             files.write(ready)
@@ -107,6 +110,11 @@ internal class ApkUpdateCoordinator(
 
     fun install(): Boolean = launchOperation {
         val ready = pending ?: return@launchOperation
+        if (ready.rejection != null) return@launchOperation
+        if (expired(ready)) {
+            reject(ready.release, ready, UpdateFailure.EXPIRED)
+            return@launchOperation
+        }
         try {
             verifyRetained(ready)
         } catch (cancelled: CancellationException) {
@@ -117,6 +125,7 @@ internal class ApkUpdateCoordinator(
             fail(failure, ready.release.version)
             return@launchOperation
         }
+        if (!authorize(ready.release, ready)) return@launchOperation
         try {
             if (!installer.canRequestInstalls()) {
                 _state.value = _state.value.copy(phase = UpdatePhase.PERMISSION_REQUIRED, failure = null)
@@ -131,6 +140,10 @@ internal class ApkUpdateCoordinator(
                 pending = staged
             }
             currentCoroutineContext().ensureActive()
+            if (expired(ready)) {
+                reject(ready.release, pending, UpdateFailure.EXPIRED)
+                return@launchOperation
+            }
             _state.value = _state.value.copy(phase = UpdatePhase.HANDED_TO_INSTALLER)
             installer.commit(id)
         } catch (cancelled: CancellationException) {
@@ -175,10 +188,12 @@ internal class ApkUpdateCoordinator(
     fun onInstallerResult(sessionId: Int, status: Int, intent: Intent?): Job = scope.launch(Dispatchers.IO) {
         mutex.withLock {
             try {
-                val saved = pending ?: return@withLock
-                if (saved.sessionId != sessionId) return@withLock
+                val saved = pending ?: files.read()?.also { pending = it } ?: return@withLock
+                if (saved.sessionId != sessionId || saved.rejection != null) return@withLock
                 if (inspector.isInstalled(saved.release.version, saved.versionCode)) {
                     installed(saved)
+                } else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) {
+                    reject(saved.release, saved, UpdateFailure.PLATFORM_BLOCKED)
                 } else if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && intent != null) {
                     _state.value = _state.value.copy(phase = UpdatePhase.APPROVAL_READY)
                     _confirmation.value = intent
@@ -196,11 +211,31 @@ internal class ApkUpdateCoordinator(
         }
     }
 
-    fun takeConfirmation(): Intent? = synchronized(operationLock) {
-        _confirmation.value.also {
-            _confirmation.value = null
-            if (it != null) _state.value = _state.value.copy(phase = UpdatePhase.HANDED_TO_INSTALLER)
+    suspend fun takeConfirmation(canLaunch: () -> Boolean = { true }): Intent? {
+        val (intent, saved) = withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val intent = _confirmation.value ?: return@withLock null
+                val saved = pending ?: return@withLock null
+                if (saved.rejection != null) return@withLock null
+                try {
+                    if (authorize(saved.release, saved)) intent to saved else null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    _confirmation.value = null
+                    fail(failure, saved.release.version)
+                    null
+                }
+            }
+        } ?: return null
+        if (!canLaunch()) return null
+        if (expired(saved)) {
+            refresh()
+            return null
         }
+        if (!_confirmation.compareAndSet(expect = intent, update = null)) return null
+        _state.value = _state.value.copy(phase = UpdatePhase.HANDED_TO_INSTALLER)
+        return intent
     }
 
     private fun launchOperation(block: suspend () -> Unit): Boolean = synchronized(operationLock) {
@@ -239,11 +274,9 @@ internal class ApkUpdateCoordinator(
             installed(saved)
             return
         }
-        val now = clock()
-        if (saved.createdAt > now + RETENTION || (now >= saved.createdAt && now - saved.createdAt >= RETENTION)) {
-            _state.value = _state.value.copy(verified = false)
-            invalidate(saved)
-            _state.value = ApkUpdateState(UpdatePhase.CANCELLED, saved.release.version, attempt = _state.value.attempt)
+        val rejection = saved.rejection ?: UpdateFailure.EXPIRED.takeIf { expired(saved) }
+        if (rejection != null) {
+            reject(saved.release, saved, rejection)
             return
         }
         try { verifyRetained(saved) } catch (cancelled: CancellationException) {
@@ -263,8 +296,60 @@ internal class ApkUpdateCoordinator(
             val ready = saved.copy(sessionId = null)
             if (ready != saved) files.write(ready)
             pending = ready
-            readyState(ready)
+            if (_state.value.failure != UpdateFailure.RELEASE_UNAVAILABLE) readyState(ready)
         }
+    }
+
+    private fun expired(saved: PendingApk): Boolean {
+        val now = clock()
+        return now < saved.createdAt || now - saved.createdAt >= RETENTION
+    }
+
+    private suspend fun authorize(
+        release: AvailableUpdate,
+        saved: PendingApk? = null,
+        beforeRejection: () -> Unit = {},
+    ): Boolean {
+        val result = if (saved == null || !expired(saved)) availability.verify(release) else null
+        currentCoroutineContext().ensureActive()
+        if (result == ReleaseAvailability.AVAILABLE && (saved == null || !expired(saved))) return true
+        beforeRejection()
+        when {
+            saved != null && expired(saved) -> reject(release, saved, UpdateFailure.EXPIRED)
+            result == ReleaseAvailability.WITHDRAWN -> reject(release, saved, UpdateFailure.RELEASE_WITHDRAWN)
+            result == ReleaseAvailability.ARTIFACT_CHANGED -> reject(release, saved, UpdateFailure.ARTIFACT_CHANGED)
+            else -> {
+                _confirmation.value = null
+                val failure = UpdateException(UpdateFailure.RELEASE_UNAVAILABLE)
+                if (saved?.sessionId != null) {
+                    pending = releaseSession(saved, failure)
+                    files.write(checkNotNull(pending))
+                }
+                fail(failure, release.version, verified = saved != null)
+            }
+        }
+        return false
+    }
+
+    private fun reject(release: AvailableUpdate, saved: PendingApk?, reason: UpdateFailure) {
+        lastOffer = null
+        _confirmation.value = null
+        _state.value = _state.value.copy(verified = false)
+        // Persist the decision before abandoning a session so recovery cannot offer it again.
+        if (saved != null) {
+            val rejected = saved.copy(rejection = reason)
+            pending = rejected
+            try {
+                files.write(rejected)
+            } catch (failure: Exception) {
+                // An old journal must not be enough to recover a blocked APK after process death.
+                runCatching { files.removeApks() }.exceptionOrNull()?.let(failure::addSuppressed)
+                runCatching { saved.sessionId?.let(installer::abandon) }.exceptionOrNull()?.let(failure::addSuppressed)
+                throw failure
+            }
+            invalidate(rejected)
+        }
+        fail(UpdateException(reason), release.version)
     }
 
     private suspend fun verifyRetained(saved: PendingApk) {
@@ -325,8 +410,10 @@ internal class ApkUpdateCoordinator(
     }
 
     private fun fail(failure: Exception, version: String?, verified: Boolean = false) {
-        _state.value = ApkUpdateState(UpdatePhase.FAILED, version, verified = verified,
-            failure = (failure as? UpdateException)?.issue ?: if (failure is IOException) UpdateFailure.STORAGE else UpdateFailure.INSTALLATION,
+        val rejection = pending?.rejection
+        val issue = (failure as? UpdateException)?.issue ?: if (failure is IOException) UpdateFailure.STORAGE else UpdateFailure.INSTALLATION
+        _state.value = ApkUpdateState(UpdatePhase.FAILED, version, verified = verified && rejection == null,
+            failure = rejection ?: issue,
             attempt = _state.value.attempt)
     }
 

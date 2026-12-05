@@ -65,6 +65,31 @@ class UpdateViewModelHostTest {
         assertEquals(2, requests)
     }
 
+    @Test fun automaticOptOutPersistsAcrossViewModelsAndPortablePreferenceRestore() = runTest(dispatcher) {
+        assertTrue(preferences.automaticUpdateChecks.first())
+        val settings = model()
+        settings.setAutomaticUpdateChecks(false).join()
+        assertFalse(preferences.automaticUpdateChecks.first())
+        preferences.replace(UserPreferences(themeMode = ThemeMode.DARK))
+
+        val reopened = model()
+        assertFalse(reopened.automaticUpdateChecks.first())
+        reopened.checkAutomatically()
+        reopened.awaitIdle()
+        assertEquals(0, requests)
+        assertNull(preferences.readUpdatePreferences().lastCheckAt)
+
+        reopened.checkManually("settings")
+        reopened.awaitIdle()
+        assertEquals(1, requests)
+        assertEquals(result, reopened.state.value.manualResult)
+        assertFalse(reopened.automaticUpdateChecks.first())
+        reopened.setAutomaticUpdateChecks(true).join()
+        now += DAY
+        model().apply { checkAutomatically(); awaitIdle() }
+        assertEquals(2, requests)
+    }
+
     @Test fun manualCheckJoinsInflightRequestAndBypassesInterval() = runTest(dispatcher) {
         val fetching = CompletableDeferred<Unit>()
         val response = CompletableDeferred<UpdateCheckResult>()

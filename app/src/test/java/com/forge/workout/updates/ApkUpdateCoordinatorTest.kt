@@ -42,6 +42,7 @@ class ApkUpdateCoordinatorTest {
     private val downloader = FakeDownloader()
     private val inspector = FakeInspector()
     private val installer = FakeInstaller()
+    @Volatile private var availability = ReleaseAvailability.AVAILABLE
     private val jobs = mutableListOf<kotlinx.coroutines.Job>()
 
     @After fun stopWorkers() = runBlocking {
@@ -347,7 +348,8 @@ class ApkUpdateCoordinatorTest {
         assertNotNull(manager.confirmation.value)
         now.addAndGet(24 * 60 * 60 * 1000L)
         accepted(manager::refresh)
-        await(manager, UpdatePhase.CANCELLED)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.EXPIRED, manager.state.value.failure)
         assertTrue(id in installer.abandoned)
         assertNull("An abandoned session cannot retain a confirmation", manager.confirmation.value)
         assertNull(manager.takeConfirmation())
@@ -461,6 +463,178 @@ class ApkUpdateCoordinatorTest {
         assertNotEquals(owned, installer.commits.single())
     }
 
+    @Test fun withdrawalDuringTransferPreventsPublishingTheVerifiedFile() = runBlocking {
+        val transferGate = CompletableDeferred<Unit>()
+        downloader.barrier = transferGate
+        val manager = createStarted()
+        accepted { manager.download(release) }
+        downloader.entered.await()
+        availability = ReleaseAvailability.WITHDRAWN
+        transferGate.complete(Unit)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.RELEASE_WITHDRAWN, manager.state.value.failure)
+        assertFalse(manager.state.value.verified)
+        assertFalse(manager.retryDownload())
+        assertFalse(files.partial.exists())
+        assertFalse(files.apk.exists())
+        assertNull(files.read())
+        assertTrue(installer.commits.isEmpty())
+    }
+
+    @Test fun withdrawalAfterDownloadClearsTheFileAndPreventsStaleRetry() = runBlocking {
+        val manager = downloaded()
+        availability = ReleaseAvailability.WITHDRAWN
+        accepted(manager::install)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.RELEASE_WITHDRAWN, manager.state.value.failure)
+        assertFalse(manager.state.value.verified)
+        assertFalse(manager.retryDownload())
+        assertTrue(installer.commits.isEmpty())
+        assertEquals(0L, files.retainedBytes())
+    }
+
+    @Test fun expiryIsEnforcedAtInstallWithoutRecreationOrRefresh() = runBlocking {
+        val manager = downloaded()
+        now.addAndGet(24 * 60 * 60 * 1000L)
+        accepted(manager::install)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.EXPIRED, manager.state.value.failure)
+        assertTrue(installer.commits.isEmpty())
+        assertNull(files.read())
+    }
+
+    @Test fun unavailableMetadataDefersInstallationAndCanRecoverOnAnExplicitRetry() = runBlocking {
+        val manager = downloaded()
+        availability = ReleaseAvailability.UNAVAILABLE
+        accepted(manager::install)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.RELEASE_UNAVAILABLE, manager.state.value.failure)
+        assertTrue(manager.state.value.verified)
+        assertArrayEquals(payload, files.apk.readBytes())
+        assertTrue(installer.commits.isEmpty())
+        availability = ReleaseAvailability.AVAILABLE
+        accepted(manager::install)
+        installer.firstCommit.await()
+        assertEquals(1, installer.commits.size)
+    }
+
+    @Test fun downloadedArtifactIsRecheckedAfterProcessRecreation() = runBlocking {
+        downloaded()
+        stopCurrentProcess()
+        val manager = createStarted(UpdatePhase.READY)
+        availability = ReleaseAvailability.ARTIFACT_CHANGED
+        accepted(manager::install)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.ARTIFACT_CHANGED, manager.state.value.failure)
+        assertTrue(installer.commits.isEmpty())
+        assertNull(files.read())
+    }
+
+    @Test fun approvalWaitCannotOutliveWithdrawal() = runBlocking {
+        val manager = installedSession()
+        val id = installer.commits.single()
+        manager.onInstallerResult(id, PackageInstaller.STATUS_PENDING_USER_ACTION, Intent("approval")).join()
+        availability = ReleaseAvailability.WITHDRAWN
+        assertNull(manager.takeConfirmation())
+        assertEquals(UpdateFailure.RELEASE_WITHDRAWN, manager.state.value.failure)
+        assertTrue(id in installer.abandoned)
+        assertEquals(0L, files.retainedBytes())
+    }
+
+    @Test fun expiryDuringStagingPreventsCommitAndAbandonsTheSession() = runBlocking {
+        val manager = downloaded()
+        val copyGate = CompletableDeferred<Unit>()
+        installer.stagingBarrier = copyGate
+        accepted(manager::install)
+        installer.stageEntered.await()
+        now.addAndGet(24 * 60 * 60 * 1000L)
+        copyGate.complete(Unit)
+        await(manager, UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.EXPIRED, manager.state.value.failure)
+        assertTrue(installer.commits.isEmpty())
+        assertEquals(1, installer.abandoned.size)
+        assertNull(files.read())
+    }
+
+    @Test fun unsafeForegroundDoesNotConsumeThePendingApproval() = runBlocking {
+        val manager = installedSession()
+        val id = installer.commits.single()
+        val approval = Intent("approval")
+        manager.onInstallerResult(id, PackageInstaller.STATUS_PENDING_USER_ACTION, approval).join()
+        assertNull(manager.takeConfirmation { false })
+        assertSame(approval, manager.confirmation.value)
+        assertSame(approval, manager.takeConfirmation { true })
+        assertNull(manager.takeConfirmation())
+    }
+
+    @Test fun retryDownloadRechecksAvailabilityBeforeStartingAnotherTransfer() = runBlocking {
+        downloader.failure = UpdateException(UpdateFailure.NETWORK)
+        val manager = createStarted()
+        accepted { manager.download(release) }
+        await(manager, UpdatePhase.FAILED)
+        availability = ReleaseAvailability.WITHDRAWN
+        accepted(manager::retryDownload)
+        withTimeout(5_000) { manager.state.first { it.failure == UpdateFailure.RELEASE_WITHDRAWN } }
+        assertEquals(1, downloader.calls.get())
+        assertFalse(files.partial.exists())
+    }
+
+    @Test fun blockedInstallationClearsApkAndDoesNotOfferARetry() = runBlocking {
+        val manager = installedSession()
+        val id = installer.commits.single()
+        manager.onInstallerResult(id, PackageInstaller.STATUS_FAILURE_BLOCKED, null).join()
+        assertEquals(UpdateFailure.PLATFORM_BLOCKED, manager.state.value.failure)
+        assertFalse(manager.state.value.verified)
+        assertFalse(manager.retryDownload())
+        assertTrue(id in installer.abandoned)
+        assertEquals(0L, files.retainedBytes())
+        manager.onInstallerResult(id, PackageInstaller.STATUS_PENDING_USER_ACTION, Intent("late")).join()
+        assertNull(manager.takeConfirmation())
+        accepted(manager::install)
+        accepted(manager::refresh)
+        assertEquals(1, installer.commits.size)
+    }
+
+    @Test fun blockedSessionWithFailedCleanupRemainsRejectedOnRecovery() = runBlocking {
+        val manager = installedSession()
+        val id = installer.commits.single()
+        installer.abandonFailure = UpdateException(UpdateFailure.INSTALLATION)
+        manager.onInstallerResult(id, PackageInstaller.STATUS_FAILURE_BLOCKED, null).join()
+        assertEquals(UpdateFailure.PLATFORM_BLOCKED, files.read()?.rejection)
+        assertFalse(manager.state.value.verified)
+        stopCurrentProcess()
+
+        installer.abandonFailure = null
+        val recreated = createStarted(UpdatePhase.FAILED)
+        assertEquals(UpdateFailure.PLATFORM_BLOCKED, recreated.state.value.failure)
+        assertEquals(0L, files.retainedBytes())
+        assertEquals(1, installer.commits.size)
+    }
+
+    @Test fun blockedApkCannotBeRecoveredIfTheRejectionJournalWriteFails() = runBlocking {
+        val manager = installedSession()
+        val id = installer.commits.single()
+        // Simulate a storage failure writing AtomicFile's temporary sibling.
+        val obstruction = File(files.directory, "pending.json.new")
+        assertTrue(obstruction.mkdir())
+        val child = File(obstruction, "busy")
+        child.writeText("fixture")
+        manager.onInstallerResult(id, PackageInstaller.STATUS_FAILURE_BLOCKED, null).join()
+        assertEquals(UpdateFailure.PLATFORM_BLOCKED, manager.state.value.failure)
+        assertFalse(manager.state.value.verified)
+        assertFalse(files.apk.exists())
+        assertTrue(id in installer.abandoned)
+        assertTrue(child.delete())
+        assertTrue(obstruction.delete())
+
+        stopCurrentProcess()
+        val recreated = createStarted(UpdatePhase.FAILED)
+        assertFalse(recreated.state.value.verified)
+        assertNull(files.read())
+        assertEquals(0L, files.retainedBytes())
+        assertEquals(1, installer.commits.size)
+    }
+
     private suspend fun downloaded(expected: UpdatePhase = UpdatePhase.READY): ApkUpdateCoordinator {
         val manager = createStarted()
         accepted { manager.download(release) }
@@ -479,7 +653,7 @@ class ApkUpdateCoordinatorTest {
         val job = SupervisorJob()
         jobs += job
         return ApkUpdateCoordinator(files, downloader, inspector, installer,
-            CoroutineScope(job + Dispatchers.Default), now::get).also {
+            CoroutineScope(job + Dispatchers.Default), { availability }, now::get).also {
             it.start()
             await(it, expected)
         }

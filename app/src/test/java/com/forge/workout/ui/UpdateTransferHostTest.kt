@@ -121,6 +121,14 @@ class UpdateTransferHostTest {
         assertEquals(0, installed)
     }
 
+    @Test fun androidBlockExplainsDecisionWithoutAnyRetryControls() {
+        show(ApkUpdateState(UpdatePhase.FAILED, "1.4.2", failure = UpdateFailure.PLATFORM_BLOCKED))
+        node(R.string.update_transfer_platform_blocked).assertIsDisplayed()
+        node(R.string.update_transfer_retry_install).assertDoesNotExist()
+        node(R.string.update_transfer_retry_download).assertDoesNotExist()
+        node(R.string.update_transfer_install).assertDoesNotExist()
+    }
+
     private fun show(state: ApkUpdateState, canInstall: Boolean = true) {
         compose.setContent { MaterialTheme { UpdateTransferContent(state, enabled = true, canInstall,
             onCancel = { cancelled++ }, onRetryDownload = { retried++ }, onInstall = { installed++ },

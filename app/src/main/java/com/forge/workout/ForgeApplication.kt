@@ -18,7 +18,8 @@ import com.forge.workout.nutrition.energy.WorkoutEnergyCoordinator
 import kotlinx.coroutines.flow.first
 import android.app.KeyguardManager
 import android.os.PowerManager
-import android.util.Log
+import com.forge.workout.utils.DiagnosticEvent
+import com.forge.workout.utils.ForgeDiagnostics
 import com.forge.workout.rest.AndroidRestAlerts
 import com.forge.workout.rest.RestTimerCoordinator
 import com.forge.workout.updates.GitHubReleaseSource
@@ -45,7 +46,7 @@ open class ForgeApplication : Application() {
     internal open fun createApkDownloader(): ApkDownloader = SecureApkDownloader()
     internal open val apkUpdates: ApkUpdateCoordinator by lazy {
         ApkUpdateCoordinator(UpdateFiles(updateFilesDirectory), createApkDownloader(), AndroidApkInspector(this),
-            AndroidUpdateInstaller(this), updateScope)
+            AndroidUpdateInstaller(this), updateScope, githubReleases::availability)
     }
     internal open suspend fun checkLatestRelease() = githubReleases.check(BuildConfig.VERSION_NAME)
     internal open fun canCheckLatestRelease(): Boolean {
@@ -72,7 +73,7 @@ open class ForgeApplication : Application() {
             }
             // Cold-start alarm delivery must claim a due timer before resume reconciliation.
             restTimers.start()
-        }, { Log.e("ForgeRestore", "Interrupted restore recovery failed", it) })
+        }, { ForgeDiagnostics.record(DiagnosticEvent.RESTORE_RECOVERY, it) })
     }
     val startupState get() = startup.also { it.start() }.state
     suspend fun awaitStartup() { startup.awaitReady() }
@@ -87,14 +88,14 @@ open class ForgeApplication : Application() {
     suspend fun resumeAfterRestoreAttempt() { startup.verifyRecovery() }
     val workoutEnergy: WorkoutEnergyCoordinator by lazy {
         WorkoutEnergyCoordinator(nutritionRepository, nutritionScope,
-            onError = { Log.e("ForgeWorkoutEnergy", "Workout estimate refresh failed", it) })
+            onError = { ForgeDiagnostics.record(DiagnosticEvent.WORKOUT_ENERGY, it) })
     }
     val restTimers: RestTimerCoordinator by lazy {
         RestTimerCoordinator(repository, AndroidRestAlerts(this), restScope,
             screenUsable = {
                 getSystemService(PowerManager::class.java).isInteractive &&
                     !getSystemService(KeyguardManager::class.java).isKeyguardLocked
-            }, onError = { Log.e("ForgeRestTimer", "Rest timer operation failed", it) })
+            }, onError = { ForgeDiagnostics.record(DiagnosticEvent.REST_TIMER, it) })
     }
 
     override fun onCreate() {

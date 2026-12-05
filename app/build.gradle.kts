@@ -2,6 +2,7 @@ import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
+import org.gradle.api.artifacts.dsl.LockMode
 
 plugins {
     id("com.android.application")
@@ -112,16 +113,9 @@ android {
             val productionFingerprint = signingCertificateFingerprint(
                 signing.storeFile, "PKCS12", signing.storePassword, signing.keyAlias,
             )
-            val debug = signingConfigs.getByName("debug")
-            val debugFingerprint = debug.storeFile?.takeIf(File::isFile)?.let { file ->
-                signingCertificateFingerprint(
-                    file, debug.storeType ?: KeyStore.getDefaultType(),
-                    requireNotNull(debug.storePassword), requireNotNull(debug.keyAlias),
-                )
-            }
-            val legacyDevelopmentFingerprint = "ebf2faa1b45b6a6eea4742e7c31f8144415f5748067af1b9e4159a988ce32adc"
-            if (productionFingerprint == legacyDevelopmentFingerprint || productionFingerprint == debugFingerprint) {
-                releaseSigningProblem = "A development/debug signing identity cannot sign production releases."
+            val expected = "7845655dd1614ae614f9cf0b1386f1c215fe3a8b96b0c16415116460cb425019"
+            if (productionFingerprint != expected) {
+                releaseSigningProblem = "The production signing certificate does not match the published Forge identity."
                 false
             } else true
         } catch (_: Exception) {
@@ -185,6 +179,19 @@ tasks.configureEach {
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+// Pin the variant graphs used to compile and run Forge, its tests, and Room processors.
+val lockedConfigurations = setOf(
+    "debugCompileClasspath", "debugRuntimeClasspath", "releaseCompileClasspath", "releaseRuntimeClasspath",
+    "debugUnitTestCompileClasspath", "debugUnitTestRuntimeClasspath",
+    "debugAndroidTestCompileClasspath", "debugAndroidTestRuntimeClasspath",
+    "kspDebugKotlinProcessorClasspath", "kspReleaseKotlinProcessorClasspath",
+    "kspDebugUnitTestKotlinProcessorClasspath", "kspDebugAndroidTestKotlinProcessorClasspath",
+)
+dependencyLocking { lockMode.set(LockMode.STRICT) }
+configurations.configureEach {
+    if (name in lockedConfigurations) resolutionStrategy.activateDependencyLocking()
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))

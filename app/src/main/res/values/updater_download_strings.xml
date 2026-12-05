@@ -36,4 +36,9 @@
     <string name="update_transfer_storage_error">Couldn’t write the update. Check available storage and retry.</string>
     <string name="update_transfer_recovery_error">The saved update could not be recovered safely. Download it again.</string>
     <string name="update_transfer_install_error">Android could not install this update. You can retry or discard the download.</string>
+    <string name="update_transfer_release_unavailable">Forge could not verify this release on GitHub. Try again when GitHub is reachable. You can keep using your current version.</string>
+    <string name="update_transfer_release_withdrawn">This update is no longer published on GitHub. Forge will not install it.</string>
+    <string name="update_transfer_artifact_changed">The published APK changed. Download a fresh copy before installing.</string>
+    <string name="update_transfer_expired">This downloaded update expired. Check for updates to get a fresh copy.</string>
+    <string name="update_transfer_platform_blocked">Android blocked this update from being installed. Your current version of Forge remains available. Keep your device’s security protections enabled.</string>
 </resources>

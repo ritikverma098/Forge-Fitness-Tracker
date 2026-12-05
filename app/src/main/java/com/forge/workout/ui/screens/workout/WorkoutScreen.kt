@@ -181,7 +181,8 @@ import kotlinx.coroutines.withContext
             item(key = "exercise_${exercise.entry.id}_add_set", contentType = "exercise_footer") {
                 ExerciseLogSurface(bottom = true, modifier = Modifier.padding(bottom = 16.dp)) {
                     FilledTonalButton(onClick = { viewModel.addSet(exercise.entry.id) },
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                            .testTag("workout_add_set_${exercise.entry.id}")) {
                         Icon(Icons.Rounded.Add,null)
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.add_set))
@@ -191,7 +192,14 @@ import kotlinx.coroutines.withContext
         }
         item(key = "workout_actions", contentType = "actions") {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onAddExercise, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Icon(Icons.Rounded.Add,null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.add_exercise)) }
+                OutlinedButton(
+                    onClick = onAddExercise,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("workout_add_exercise"),
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.add_exercise))
+                }
                 Button(onClick = { if(canSave) { if(editing) onFinish() else showFinish = true } }, enabled = canSave, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                     Icon(Icons.Rounded.Check,null); Spacer(Modifier.width(8.dp)); Text(stringResource(if(editing) R.string.save_changes else R.string.finish_workout))
                 }
