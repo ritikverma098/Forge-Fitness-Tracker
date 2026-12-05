@@ -1,6 +1,6 @@
 # Forge 1.4.3 withdrawal and verification
 
-**Withdrawn.** Google Play Protect blocked installation of the published APK during post-publication verification. Forge 1.4.3 was removed from public distribution while the warning is investigated. Forge 1.4.2 remains the latest stable release. [Forge v1.4.2 release](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/tag/v1.4.2)
+**Withdrawn.** Google Play Protect blocked installation of the published APK during post-publication verification. Forge 1.4.3 was removed from public distribution while the warning is investigated. Forge 1.4.2 remained the stable release until v1.4.4. [Forge v1.4.2 release](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/tag/v1.4.2)
 
 Forge 1.4.3 refreshes the workout, nutrition and tracking screens with the Forge Dark design and updated Light and System themes. On Android 13 and newer, Home can offer rest-alert notification access on the first eligible startup. The user can decline and return to the permission controls later in Settings.
 

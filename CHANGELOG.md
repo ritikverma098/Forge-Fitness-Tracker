@@ -1,8 +1,17 @@
 # Changelog
 
+## 1.4.4 — Security & Release Reliability Update
+
+- Recheck official release availability and exact artifact identity before installing or retrying. Clear withdrawn, changed and expired updates and defer on temporary verification failures.
+- Handle Android-blocked installations separately. Improve update cleanup and recovery.
+- Disclose unencrypted portable backups before export, sanitize production exception logs and offer an automatic GitHub update-check switch. Manual checks remain available.
+- Lock dependency graphs, verify artifacts by checksum and enforce the production signing certificate for signed release builds.
+- Retain Forge Dark, Android 8+ support, existing records, Room schema 4 and backup format 3.
+- See [release verification and source provenance](docs/release-1.4.4.md) for the exact APK, the corrected Linux CI revision and device results.
+
 ## 1.4.3 — Withdrawn
 
-Google Play Protect blocked installation of the published APK during post-publication verification. Forge 1.4.3 was withdrawn while the warning is investigated. Forge 1.4.2 remains the latest stable release. [Withdrawal and verification details](docs/release-1.4.3.md)
+Google Play Protect blocked installation of the published APK during post-publication verification. Forge 1.4.3 was withdrawn while the warning is investigated. Forge 1.4.2 remained the latest stable release until v1.4.4. [Withdrawal and verification details](docs/release-1.4.3.md)
 
 - Introduce Forge Dark across Home, workout logging, exercise library and routines, nutrition, History, Progress, and Settings. Apply the same design system to Light and System themes, including forms, dialogs, empty states and feedback.
 - Make active workout and rest timing easier to scan. Refresh set editors, completion controls, exercise categories, workout shortcuts and summaries while keeping saved records and existing logging flows.

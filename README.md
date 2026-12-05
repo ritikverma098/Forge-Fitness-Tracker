@@ -1,5 +1,7 @@
 # Forge — Workout & Nutrition Tracker
 
+[![Latest stable release v1.4.4](https://img.shields.io/badge/stable-v1.4.4-547000)](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/tag/v1.4.4)
+
 **Track your workouts and nutrition. Keep your data on your phone.**
 
 Forge is a native **Android 8.0+** app for logging gym sessions, planning routines, reviewing progress and keeping a food diary. No account is required. Training, nutrition and the bundled food library work offline, with light, dark and system themes.
@@ -9,28 +11,28 @@ Forge is a native **Android 8.0+** app for logging gym sessions, planning routin
 - **Track meals:** calories, macros, recipes, custom foods and an offline food library, with optional Indian and international food packs.
 - **Stay in control:** no ads, analytics or cloud sync; portable local backup and restore.
 
-### [Download Forge 1.4.2 APK](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/download/v1.4.2/Forge-1.4.2.apk)
+### [Download Forge 1.4.4 APK](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/download/v1.4.4/Forge-1.4.4.apk)
 
-Android 8.0 or newer · Version 1.4.2 (code 11) · [Release notes](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/tag/v1.4.2) · [APK checksums](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/download/v1.4.2/SHA256SUMS.txt)
+Android 8.0 or newer · Version 1.4.4 (code 13) · 6.70 MB · [Release notes](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/tag/v1.4.4) · [APK checksums](https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/download/v1.4.4/SHA256SUMS.txt)
 
 > [!IMPORTANT]
-> **Forge 1.4.2 remains the latest stable release.** Forge 1.4.3 was withdrawn after Google Play Protect blocked installation during verification. The warning is under investigation. [Withdrawal details](docs/release-1.4.3.md)
+> **Already on production-signed Forge 1.4.2?** Create and verify a backup, then update in place through Settings. Forge 1.4.3 remains withdrawn. [Withdrawal details](docs/release-1.4.3.md)
 
 [Screenshots](#screenshots) · [Getting started](#getting-started) · [Features](#features) · [Feedback](#feedback-and-bug-reports) · [Build from source](#build-and-install) · [Architecture](#architecture) · [Tests](#dependencies-and-tests)
 
 ## Install on Android
 
-**Signing transition for 1.4.2:** the production release uses a new release certificate. Existing development-signed installations, including published 1.4.1, require a one-time **verified local backup → uninstall → production install → restore**. Do not uninstall until the backup is saved outside Forge and checked. Android 8 cannot use signing lineage for this transition; this APK does not retain the debug signer. Read the [migration instructions](docs/signing.md) before installing.
+**Signing transition introduced in 1.4.2:** Forge uses a dedicated production certificate. Existing development-signed installations, including published 1.4.1, require a one-time **verified local backup → uninstall → production install → restore**. Do not uninstall until the backup is saved outside Forge and checked. Android 8 cannot use signing lineage for this transition; this APK does not retain the debug signer. Read the [migration instructions](docs/signing.md) before installing.
 
-1. Download **Forge-1.4.2.apk** from the official link above on your Android phone. The release also provides `SHA256SUMS.txt` to check the file.
+1. Download **Forge-1.4.4.apk** from the official link above on your Android phone. The release also provides `SHA256SUMS.txt` to check the file.
 2. Open the downloaded APK. If Android asks, allow installation from the browser or file manager you used, then approve **Install** in Android's installer.
 3. Open Forge and start logging. Future compatible production-signed updates can be downloaded inside Forge through **Settings → About Forge → Check for Updates**; Android still asks you to approve installation.
 
-Only install APKs from the official repository's releases. The [signing guide](docs/signing.md) explains file checksums and certificate fingerprints; the [release verification report](docs/release-1.4.2.md) records the checks performed for this APK.
+Only install APKs from the official repository's releases. The [signing guide](docs/signing.md) explains file checksums and certificate fingerprints; the [release verification report](docs/release-1.4.4.md) records the checks performed for this APK.
 
 ## Screenshots
 
-Actual Forge screens captured from version 1.3.0 on an Android 17 emulator with synthetic QA data. Version 1.4.2 retains these training and nutrition layouts; these are not new 1.4.2 captures.
+Actual Forge Dark screens captured on an Android 17 emulator with synthetic records. Forge 1.4.4 retains these layouts. Light and System themes are also available.
 
 | Home | Active workout | Nutrition |
 | --- | --- | --- |
@@ -49,7 +51,7 @@ Actual Forge screens captured from version 1.3.0 on an Android 17 emulator with 
 
 Workouts, diary entries and settings are stored locally. Forge has no accounts, ads, analytics or cloud sync. It uses the internet for public GitHub update checks and, when you request them, app-update or optional food-pack downloads. Installed food packs remain searchable offline.
 
-You control exported backup files. They contain personal records, so keep them private. See [backup and restore](#backup-and-restore) for what is included and how restoration works.
+Portable JSON backups contain unencrypted workout, nutrition and body-weight records. A cloud-backed document provider may store the file online. Keep exported files private. See [backup and restore](#backup-and-restore) for what is included and how restoration works.
 
 ## Feedback and bug reports
 
@@ -61,21 +63,21 @@ The source is publicly available, but **no overall license for the original proj
 
 ## In-app update checks
 
-Forge 1.3.3 and later can check for updates. On foreground startup, Forge checks the public GitHub Releases API when Android reports an internet-capable connection. DataStore limits automatic requests to one attempt per 24 hours. **Settings → About Forge → Check for Updates** checks on demand.
+Forge 1.3.3 and later can check for updates. On foreground startup, Forge checks the public GitHub Releases API when Android reports an internet-capable connection. DataStore limits automatic requests to one attempt per 24 hours. **Settings → About Forge → Check for Updates** checks on demand. Turn off **Automatically check for updates** to disable startup GitHub requests. Manual checks and install-time verification remain available. This preference stays on the current device when restoring a portable backup.
 
 Forge compares stable version numbers numerically and accepts an uploaded APK from the same repository and release tag. The dialog shows the release notes on a safe Home screen or after an explicit check in Settings. During a workout, Settings reports the result inline. Later snoozes that version for a day. Skip This Version suppresses its prompts until a newer release. The same version prompts at most once per app session.
 
-In **1.4.2**, Download & Install streams the selected APK inside Forge and shows progress, Cancel and Retry. It requires the official GitHub asset's SHA-256 digest, an exact byte count, a maximum size of 128 MiB, the correct package and newer version, and the same complete current signing-certificate set. Missing checksums or failed verification prevent installation. Only approved HTTPS GitHub/CDN redirects are followed.
+Since **1.4.2**, Download & Install streams the selected APK inside Forge and shows progress, Cancel and Retry. It requires the official GitHub asset's SHA-256 digest, an exact byte count, a maximum size of 128 MiB, the correct package and newer version, and the same complete current signing-certificate set. Missing checksums or failed verification prevent installation. Only approved HTTPS GitHub/CDN redirects are followed.
 
 After verification, choose Install Update. Android 8.0+ may first require **Allow from this source** for Forge; returning from that setting does not install automatically. Android's system installer still asks for confirmation. Forge does not silently install, use a browser to download updates, or request storage access. Installation waits until the active workout and backup operations have finished. Repository and release-page links still open normally.
 
-Temporary downloads live only in Forge's private update directory. Cancelled/failed downloads are removed. A cancelled installation retains its verified APK for Retry or Discard; startup removes expired pending files after 24 hours. After Android replaces the app, startup confirms the installed version before removing the pending APK and metadata. Real production-certificate tests on Android 8/API 26 and Android 17/API 37 measured **0 files / 0 bytes** in that dedicated update directory after a genuine future-candidate installation and normal startup. The controlled future-release metadata/transport fixture is distinguished from live GitHub delivery in the verification report. See [updater design](docs/updater-design.md), the [earlier verification record](docs/updater-verification-1.4.2.md), and the [current production release report](docs/release-1.4.2.md).
+Forge 1.4.4 revalidates the exact public release asset before installation and eligible retries. Withdrawn, changed or expired files are discarded when confirmed. Forge defers installation when GitHub availability is uncertain and explains Android-blocked installs. Temporary downloads live only in Forge's private update directory. Cancelled/failed downloads are removed. A cancelled installation retains its verified APK for Retry or Discard; startup removes expired pending files after 24 hours. After Android replaces the app, startup confirms the installed version before removing the pending APK and metadata. Real production-certificate tests on Android 8/API 26 and Android 17/API 37 measured **0 files / 0 bytes** in that dedicated update directory after a genuine future-candidate installation and normal startup. The controlled future-release metadata/transport fixture is distinguished from live GitHub delivery in the verification report. See [updater design](docs/updater-design.md), the [earlier verification record](docs/updater-verification-1.4.2.md), and the [current production release report](docs/release-1.4.4.md).
 
 **Migrating from published 1.4.1:** its Download Now action opens the browser/download handler and cannot perform the certificate transition. Use it only to obtain the official APK, then follow the [verified-backup/reinstall/restore procedure](docs/signing.md). Do not repeatedly attempt an in-place installation or clear data to bypass a signature error. Once on production-signed 1.4.2, future official releases signed with the same production identity can use the built-in workflow.
 
 To prepare the next compatible release:
 
-1. Set a higher `versionCode` and the intended stable `versionName` in `app/build.gradle.kts`. Forge 1.4.2 uses code 11; releases after it need at least 12. Keep the application ID `com.forge.workout`.
+1. Set a higher `versionCode` and the intended stable `versionName` in `app/build.gradle.kts`. Forge 1.4.4 uses code 13. Later releases need at least 14. Keep the application ID `com.forge.workout`.
 2. Build with the private production signing configuration described in [signing instructions](docs/signing.md). Reuse the production identity established for 1.4.2, and verify its public fingerprint with `apksigner verify --verbose --print-certs`. Test a production-to-production in-place upgrade with existing data. Never sign an official release with a debug key.
 3. Publish only after verification and approval, using the matching source commit and tag `v<versionName>`. Add the changelog as the release body, attach the signed `Forge-<versionName>.apk` and checksums, and mark it as latest. Confirm the public API returns that tag, uploaded APK URL, exact asset size and a `sha256:` digest matching the APK. The built-in downloader fails closed if that API digest is missing. [GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
 
@@ -83,11 +85,11 @@ Keep the production keystore and passwords in private, durable storage, with ver
 
 ## Development status
 
-Forge **1.4.2 adds in-app update delivery and production signing** to the **1.4.1** reliability baseline. It preserves the application ID, Room schema 4 and portable backup format 3, and deliberately separates production signing from development signing. Legacy installations require the documented one-time migration. Automated checks cover database migrations, calculations, editor state, navigation, backups and update delivery. The [GitHub Actions workflow](docs/ci.md) runs host tests, importer tests, lint and debug/unsigned release builds. Local verification passed; publication requires the matching hosted workflow to pass. The exact hosted run and final artifact checks are recorded in the GitHub release notes.
+Forge **1.4.4** retains Forge Dark and hardens update downloads, backup privacy and production diagnostics. It preserves Room schema 4 and portable backup format 3. Linux CI verified strict dependency checks, 768 host tests, 21 importer tests, lint and debug and optimized unsigned builds. A separate emulator run passed 54 instrumentation tests on the reviewed hardening tree. See the [release verification and source provenance](docs/release-1.4.4.md).
 
 Tentative follow-up work includes physical-device checks for scrolling, Back transitions and rest alerts, and wider regional food coverage where suitable redistribution rights and source data are available.
 
-### Current stability update
+### Forge 1.4.1 stability update
 
 - Recipe backups must match their frozen ingredient totals and serving conversions before restore can modify data.
 - Saved workout drafts cannot replay across a completed backup restore after Android saved-task process recreation. Normal pending-edit recovery is preserved.
@@ -226,7 +228,7 @@ Deleting a referenced custom exercise archives it to preserve past sessions. Arc
 
 Forge supports **manual local backups only**. Android automatic cloud backup and device-to-device app-data transfer are disabled. Use Settings → Backup & restore → Create backup to keep a file before reinstalling Forge or moving phones. The reinstallable food catalog shares Room with personal data and exceeds Android's [25 MB cloud Auto Backup quota](https://developer.android.com/identity/data/autobackup). Platform rules exclude app storage; the portable format below keeps personal data independent of that catalog.
 
-Settings exports/opens local UTF-8 JSON documents through Android's standard file picker. New backups use **format 3 / database layout 4**, limited to 32 MiB. They include exercises/archive state, workouts/active rest deadline, sets/types, routines, seed metadata and DataStore preferences, plus personal foods/portions/nutrients, recipes/ingredient snapshots, diary snapshots, favorites, effective-date goals, body weights, nutrition settings and workout calorie records/manual overrides. Canonical kg, stable food IDs and user row IDs are preserved; internal catalog search row IDs are regenerated. Exact repeated snapshots share a registry to keep long histories portable.
+Settings explains the privacy implications before opening Android’s file picker. Portable backups are unencrypted JSON. A cloud document provider can store a selected backup online. New backups use **format 3 / database layout 4**, limited to 32 MiB. They include exercises/archive state, workouts/active rest deadline, sets/types, routines, seed metadata and DataStore preferences, plus personal foods/portions/nutrients, recipes/ingredient snapshots, diary snapshots, favorites, effective-date goals, body weights, nutrition settings and workout calorie records/manual overrides. Canonical kg, stable food IDs and user row IDs are preserved; internal catalog search row IDs are regenerated. Exact repeated snapshots share a registry to keep long histories portable.
 
 Reference catalog packs are not copied into personal backups, and installed packs remain intact on restore. Captured diary/recipe details remain readable if their source catalog is absent. A full restore replaces personal nutrition and workout data after a scope/count preview. Older **format 1 / database 2** and **format 2 / database 3** files retain their workout-only scope; existing independent nutrition records are kept, while estimates linked to replaced workouts are regenerated. Format 1 sets default to Working Set.
 
@@ -283,7 +285,7 @@ See [Android Gradle Plugin compatibility](https://developer.android.com/build/re
 
 Unit tests cover calculations, personal records, exercise/set validation, queued workout mutations, backup validation and restore state. Robolectric 4.17 runs Room transactions, migrations, real Compose navigation/recomposition checks and Android alarm/notification behavior on the host, with caches isolated under the project's ignored `.gradle/` directory. Instrumented tests cover Room operations and application navigation. UI tests use an isolated in-memory database and separate test preferences so they never clear user training data.
 
-Verification for 1.4.2 passed **739 unit/Robolectric tests with zero failures, errors or skips**, **54 Android 17 instrumentation tests**, **21 food-importer tests**, lint with zero issues, and debug/optimized builds. Update regressions cover transport/checksum failures, APK identity, signature-transition guidance, storage errors, cancellation, recovery, session ownership, private cleanup and retry-dialog visibility. Production-signed migration and installer/cleanup evidence are recorded separately in the [current production verification report](docs/release-1.4.2.md). Controlled future-release fixtures are distinguished from live public GitHub downloads.
+Verification for 1.4.2 passed **739 unit/Robolectric tests with zero failures, errors or skips**, **54 Android 17 instrumentation tests**, **21 food-importer tests**, lint with zero issues, and debug/optimized builds. Update regressions cover transport/checksum failures, APK identity, signature-transition guidance, storage errors, cancellation, recovery, session ownership, private cleanup and retry-dialog visibility. Production-signed migration and installer/cleanup evidence are recorded separately in the [historical 1.4.2 production verification report](docs/release-1.4.2.md). Controlled future-release fixtures are distinguished from live public GitHub downloads.
 
 The stability update was verified on 28 October 2026 with **463 unit/Robolectric tests passing with no failures, errors or skips**, debug and instrumentation APK builds, and zero lint findings. Android 17/API 37 emulator checks also passed for workout editing/rest controls in both themes, predictive Back commit/cancel, routine/custom-exercise flows, immediate navigation after restore, catalog progress with blocked reads, and 14 Room/repository cases. Instrumentation explicitly uses Espresso 3.7.0 for Android 17 compatibility.
 

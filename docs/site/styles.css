@@ -1018,3 +1018,7 @@ details a {
     color:#476719
   }
 }
+
+.release-checksum {
+  overflow-wrap:anywhere;
+}

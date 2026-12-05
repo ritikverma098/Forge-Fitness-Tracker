@@ -12,7 +12,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory docs
 
 Open `http://127.0.0.1:8765/`. Stop the server with Ctrl+C. The page can also be opened directly from `docs/index.html`.
 
-The page uses plain HTML/CSS, the existing Forge icon path/colors, system fonts and the original `docs/screenshots/*.png` files. It has no JavaScript, package dependencies, forms, analytics, cookies or remote fonts. The genuine screenshots remain unchanged and are labeled as version 1.3.0 synthetic-data captures, with training/nutrition layouts retained in 1.4.2.
+The page uses plain HTML and CSS, system fonts and genuine Android emulator screenshots from the Forge Dark interface. The screenshots use synthetic records. There are no remote fonts, trackers, analytics, forms or JavaScript.
 
 ## GitHub Pages, after presentation approval
 
@@ -24,6 +24,6 @@ GitHub Pages serves the `/docs` folder, including its public documentation. Keep
 
 ## Maintain the release links
 
-The page deliberately links to the verified **1.4.2** production release, rather than guessing a future APK URL. When a later compatible release is verified, update the featured version, APK size, release links and checksum link together. Preserve the warning for users migrating from development-signed builds. No adoption counts, testimonials, ratings or Play Store availability are claimed.
+The page links to the verified **1.4.4** production release. When a later compatible release is verified, update the featured version, APK size, release links and checksum link together. Preserve the warning for users migrating from development-signed builds. No adoption counts, testimonials, ratings or Play Store availability are claimed.
 
 Repository topics, social preview recommendations, licensing choices and the first-user checklist are in [the launch plan](../launch-plan.md).
