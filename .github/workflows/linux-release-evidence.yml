@@ -1,0 +1,186 @@
+name: Forge Linux release evidence with publisher transport recovery
+
+on:
+  push:
+    branches: [verify/v1.4.4-linux-recovery-5f34f32]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 5f34f32fd6406643cdb19c5bc1742fe9fe0a5048
+
+      - name: Set isolated test directories
+        run: |
+          echo "FORGE_TEST_PACK_DIR=$RUNNER_TEMP/forge-catalog-fixtures" >> "$GITHUB_ENV"
+          echo "FORGE_TEST_TMP=$RUNNER_TEMP/forge-tests" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up Gradle cache and validate wrapper
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          dependency-graph: disabled
+          validate-wrappers: true
+
+      - name: Set up Android SDK and required packages
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          cmdline-tools-version: '15859902'
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+
+      - name: Fetch pinned catalog test fixtures
+        run: |
+          mkdir -p "$FORGE_TEST_PACK_DIR"
+          base='https://github.com/ritikverma098/Forge-Fitness-Tracker/releases/download/v1.4.0'
+          for asset in \
+            forge-india-packaged-1.0.0.forgefoods \
+            forge-india-packaged-1.0.0.forgefoods.report.json \
+            forge-usda-branded-1.0.0.forgefoods \
+            forge-usda-branded-1.0.0.forgefoods.report.json; do
+            curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' \
+              --connect-timeout 20 --max-time 300 --retry 3 \
+              "$base/$asset" --output "$FORGE_TEST_PACK_DIR/$asset"
+          done
+          cd "$FORGE_TEST_PACK_DIR"
+          sha256sum --check <<'CHECKSUMS'
+          7fc1b291170f04b2ce9e2a59625b6152fb6c992dc0e3dc12dc4b19a039073aa3  forge-india-packaged-1.0.0.forgefoods
+          979b7f24cf87c051736a8ee0b3d97c501ee0262259dff33150367d5635b2b431  forge-india-packaged-1.0.0.forgefoods.report.json
+          a99b80dd947ab91dae31f81b983295f655f629d75b3155b3fb3257242d01bcb1  forge-usda-branded-1.0.0.forgefoods
+          b2efd9f7515d93600dc7d1e161ce4412613d9e6f4403a2b912bac3e77bd8c2da  forge-usda-branded-1.0.0.forgefoods.report.json
+          CHECKSUMS
+
+      - name: Test catalog importers
+        run: python -m unittest discover -s tools/catalog -p 'test_*.py'
+
+      - name: Confirm source identity
+        run: |
+          test "$(git rev-parse HEAD)" = '5f34f32fd6406643cdb19c5bc1742fe9fe0a5048'
+          test "$(git rev-parse HEAD^{tree})" = 'c7bd67d56856764b043c1ee85133405fcb159764'
+          test -z "$(git status --porcelain=v1)"
+
+      - name: Cache one verified Robolectric artifact from Maven Central
+        run: |
+          relative='org/robolectric/nativeruntime-dist-compat/1.0.19/nativeruntime-dist-compat-1.0.19.jar'
+          jar="$RUNNER_TEMP/$(basename "$relative")"
+          expected="$(python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('gradle/verification-metadata.xml').getroot()
+          cd = '{https://schema.gradle.org/dependency-verification}'
+          component = root.find(f"{cd}components/{cd}component[@group='org.robolectric'][@name='nativeruntime-dist-compat'][@version='1.0.19']")
+          artifact = component.find(f"{cd}artifact[@name='nativeruntime-dist-compat-1.0.19.jar']")
+          pins = [entry.attrib['value'] for entry in artifact.findall(f'{cd}sha256')]
+          assert len(pins) == 1 and len(pins[0]) == 64
+          print(pins[0])
+          PY
+          )"
+          downloaded=false
+          for origin in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+            if curl --fail --silent --show-error --proto '=https' --tlsv1.2 --max-filesize 159144356 \
+                   --connect-timeout 20 --max-time 300 --retry 2 "$origin/$relative" -o "$jar"; then
+              printf '%s  %s\n' "$expected" "$jar" | sha256sum --check
+              echo "Verified the already-pinned Robolectric artifact from $origin"
+              downloaded=true
+              break
+            fi
+          done
+          test "$downloaded" = true
+          artifact_sha1="$(sha1sum "$jar" | cut -d' ' -f1)"
+          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.19/$artifact_sha1"
+          mkdir -p "$cache"
+          cp "$jar" "$cache/$(basename "$relative")"
+
+      - name: Test, lint and build
+        run: |
+          chmod +x gradlew
+          python -u .github/ci/test-thread-diagnostics.py &
+          diagnostic_pid=$!
+          stop_diagnostics() {
+            result=$?
+            trap - EXIT
+            if kill "$diagnostic_pid" 2>/dev/null; then
+              wait "$diagnostic_pid" 2>/dev/null || :
+            fi
+            exit "$result"
+          }
+          trap stop_diagnostics EXIT
+          ./gradlew --no-daemon --console=plain --max-workers=2 --continue --dependency-verification strict -Pforge.allowUnsignedRelease=true \
+            -I .github/ci/test-progress.init.gradle \
+            -I tools/release/dependency-inventory.init.gradle \
+            :forgeDependencyInventory :app:forgeDependencyInventory :app:testDebugUnitTest \
+            :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease | tee "$RUNNER_TEMP/forge-inventory.log"
+
+      - name: Verify locked graphs and collect test results
+        run: |
+          python - <<'PY'
+          from collections import defaultdict
+          from hashlib import sha256
+          from pathlib import Path
+          import json, os
+          import xml.etree.ElementTree as ET
+
+          locks = defaultdict(set)
+          for filename in ("app/gradle.lockfile", "buildscript-gradle.lockfile"):
+              original = Path(filename).read_bytes()
+              print(filename, sha256(original).hexdigest())
+              for line in original.decode().splitlines():
+                  if not line or line.startswith("#"):
+                      continue
+                  coordinate, configurations = line.split("=", 1)
+                  for configuration in filter(None, configurations.split(",")):
+                      name = "buildscript:" + configuration if filename.startswith("buildscript") else configuration
+                      coordinates = locks[name]
+                      if coordinate != "empty":
+                          coordinates.add(coordinate)
+
+          observed = defaultdict(set)
+          for line in (Path(os.environ["RUNNER_TEMP"])/"forge-inventory.log").read_text().splitlines():
+              if line.startswith(("CONFIGURATION\t", "COMPONENT\t")):
+                  kind, scope, coordinate, *_ = line.split("\t")
+                  coordinates = observed[scope]
+                  if kind == "COMPONENT":
+                      coordinates.add(coordinate)
+          assert observed == locks, sorted(key for key in set(locks) | set(observed) if locks.get(key) != observed.get(key))
+          assert len(observed) == 13 and len(observed["releaseRuntimeClasspath"]) == 136
+          print("FORGE_LOCK_SCOPE_COUNTS", json.dumps({k: len(v) for k, v in sorted(observed.items())}))
+          print("FORGE_RUNTIME_COORDINATE_SHA256", sha256(("\n".join(sorted(observed["releaseRuntimeClasspath"])) + "\n").encode()).hexdigest())
+          cases = {}
+          for report in Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              for case in ET.parse(report).findall("testcase"):
+                  key = (case.attrib["classname"], case.attrib["name"])
+                  assert key not in cases, key
+                  cases[key] = len(case) == 0
+          assert len(cases) == 768 and all(cases.values())
+          print("FORGE_HOST_TEST_TOTAL", len(cases), "passed, 0 failed, 0 skipped")
+          lint = ET.parse("app/build/reports/lint-results-release.xml")
+          issues = [{"id": n.attrib["id"], "severity": n.attrib["severity"]} for n in lint.getroot().findall("issue")]
+          assert all(item["severity"] not in ("Error", "Fatal") for item in issues), issues
+          print("FORGE_RELEASE_LINT", json.dumps(issues))
+          PY
