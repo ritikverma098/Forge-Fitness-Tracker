@@ -22,6 +22,12 @@ Use [the ledger template](release-evidence-template.json) for each authorized pr
 4. Verify ordinary installation and upgrade from the stable version with Play Protect enabled on isolated supported devices. Exercise current and withdrawn metadata, install cancellation, and offline deferral with controlled fixtures. Confirm workout, nutrition, timers and backup compatibility. Record the exact artifact hash for each test.
 5. Record owner approval and the immutable commit/tag and verify published assets against the ledger only after approval. Keep all production-artifact fields pending until the authorized production build.
 
+## Forge 1.4.4 Linux verification correction
+
+The production APK was built from commit `0013a6544e964bd55bdc4c6cd52a444c3b866d02` (tree `cf15821051e51349cd08d1b1df103ef7330cce6a`). Its file SHA-256 is `63e8bc6fd105a878a3f5608c2209e048a9c4228214786a507a9787c15689512a`. If approved for publication, tag that original commit and identify the Linux verification descendant separately in the release ledger.
+
+[The original Linux run](https://github.com/ritikverma098/Forge-Fitness-Tracker/actions/runs/47532603598) requested the Maven POM for `org.apache.groovy:groovy-bom:4.0.29`. Its verification metadata already pinned the Gradle module file. This correction preserves that pin and adds the POM SHA-256 `c24277dec93f146bcda25f5ae4391d6527e384e2132efa32184c1e852b42bca9`. A fresh download matched the publisher's SHA-1 `28e01939d9c9e1ff7c2670f5733b1a95824c6411`, the retained artifact and the Gradle cache copy byte for byte. [Maven Central POM](https://repo.maven.apache.org/maven2/org/apache/groovy/groovy-bom/4.0.29/groovy-bom-4.0.29.pom)
+
 ## Update and backup policies
 
 Forge checks the exact tagged public release and its selected APK URL, byte size and SHA-256 before and after download, before staging an installation, and before opening a pending Android confirmation. Deferring on inconclusive metadata preserves offline tracking. A draft, prerelease or corroborated missing release invalidates that download. An authoritative change to the selected artifact, or an expired download, invalidates the cached copy. The retention limit is 24 hours. Device time that predates download creation also invalidates the cached copy. Forge can clear its own update cache and abandon an owned session. An APK copied elsewhere or approval already presented by Android remains outside Forge's direct control.
